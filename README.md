@@ -9,7 +9,6 @@
 
 Secure Support Desk demonstrates how to combine guardrails, specialist agents, tool access, sensitive-data protection, and approval workflows in one production-shaped support system.
 
-Repository: https://github.com/RaheesAhmed/secure-support-desk.git
 
 ```mermaid
 flowchart LR
