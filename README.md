@@ -1,128 +1,141 @@
 # Secure Support Desk
 
-Secure Support Desk is a Python reference application for building an observable, policy-aware support workflow with LangGraph and LangChain.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-3776AB.svg)](https://www.python.org/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-1.0+-1C3C3C.svg)](https://langchain-ai.github.io/langgraph/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg)](https://fastapi.tiangolo.com/)
 
-It screens incoming requests, routes them to billing or technical specialists, protects sensitive output, and pauses for human approval before completing eligible refunds.
+**A secure, human-in-the-loop support agent built with LangGraph and LangChain.**
 
-## Highlights
+Secure Support Desk demonstrates how to combine guardrails, specialist agents, tool access, sensitive-data protection, and approval workflows in one production-shaped support system.
 
-- Prompt-injection, message-length, and banned-topic guardrails
-- LLM-based billing-versus-technical ticket routing
-- Billing tools for order lookup and payment-provider status
-- Technical research through Stack Exchange and Wikipedia
-- Credit-card masking, secret redaction, and charge-ID filtering
-- Optional human approval for refunds
-- In-process conversation checkpoints
-- JSON and Server-Sent Events HTTP endpoints
-- LangGraph Studio and Docker support
-
-## Architecture
-
-The workflow starts with input validation, then selects a specialist. Billing requests proceed through a refund check and may pause for approval. Technical requests go directly to an answer step.
+Repository: https://github.com/RaheesAhmed/secure-support-desk.git
 
 ```mermaid
-graph TD
-  input["Input"]
-  input --> screen_input
-  screen_input["Screen Input"]
-  screen_input -->|Pass| route_ticket
-  screen_input -->|Blocked| rejected
-  rejected["Rejected"]
-  route_ticket["Route Ticket"]
-  route_ticket -->|Billing| billing_agent
-  route_ticket -->|Technical| tech_agent
-  billing_agent["Billing Specialist"]
-  billing_agent --> refund_needed
-  tech_agent["Technical Specialist"]
-  tech_agent --> answered
-  refund_needed["Refund Needed?"]
-  refund_needed -->|True| manager_approval
-  refund_needed -->|False| resolved
-  manager_approval["Manager Approval"]
-  manager_approval -->|Approved| resolved
-  manager_approval -->|Rejected| refund_declined
-  resolved["Resolved"]
-  refund_declined["Refund Declined"]
-  answered["Answered"]
+flowchart LR
+    A[Customer Request] --> B{Security Guardrails}
+    B -->|Approved| C{Ticket Router}
+    B -->|Blocked| D[Safe Rejection]
+    C -->|Billing| E[Billing Agent]
+    C -->|Technical| F[Technical Agent]
+    E --> G{Refund Required?}
+    G -->|Yes| H[Human Approval]
+    G -->|No| I[Resolved]
+    H -->|Approved| I
+    H -->|Rejected| J[Refund Declined]
+    F --> K[Answered]
 ```
 
-## Requirements
+## Why Secure Support Desk
 
-- Python 3.11 or newer
+Support automation should do more than call an LLM. It needs clear boundaries, explainable routing, controlled tool access, and approval points for consequential actions.
+
+This project provides a focused reference implementation with:
+
+- Guardrails for prompt injection, oversized input, and prohibited topics
+- LLM-powered routing to billing or technical specialists
+- PII masking and secrets redaction before model, output, and tool-result processing
+- A structured billing workflow with order lookup and service-status tools
+- Technical research through Stack Exchange and Wikipedia
+- Human approval before a refund proceeds
+- Conversation checkpoints for state inspection and replay
+- JSON, streaming, and raw LangGraph API interfaces
+
+## Workflow
+
+1. **Screen request** — reject unsafe or unsupported input before it reaches an agent.
+2. **Route ticket** — classify the request as billing or technical.
+3. **Run a specialist** — use a billing or technical agent with scoped tools.
+4. **Protect sensitive data** — mask card numbers and redact secrets or charge IDs.
+5. **Check for refunds** — billing responses include a structured refund amount.
+6. **Pause for approval** — refunds greater than zero require a human decision.
+7. **Resume or decline** — continue the workflow using the approved decision.
+
+## Security Controls
+
+| Control | Implementation |
+|---|---|
+| Prompt injection screening | Input guardrail blocks instruction-hijacking attempts |
+| Input limits | Requests over 2,000 characters are rejected |
+| Topic blocking | Configured escalation keywords are blocked |
+| PII masking | Credit-card numbers are masked across inputs and outputs |
+| Secret redaction | API keys and secrets are removed from agent and tool data |
+| Charge-ID filtering | Charge identifiers matching `ch_...` are redacted |
+| Refund policy | Billing output is judged for a maximum $100 refund |
+| Human approval | Refund decisions pause the graph until explicitly resumed |
+| API protection | Optional Bearer authentication on all `/v1` routes |
+
+## Quick Start
+
+### Prerequisites
+
+- Python 3.11+
 - [uv](https://docs.astral.sh/uv/)
 - A [Groq API key](https://console.groq.com/)
 
-## Quick start
+### Clone the repository
 
-1. Copy the environment template:
+```bash
+git clone https://github.com/RaheesAhmed/secure-support-desk.git
+cd secure-support-desk
+```
+
+### Configure
 
 ```bash
 cp .env.example .env
 ```
 
-On Windows PowerShell:
+Windows PowerShell:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-2. Add your credentials to `.env`:
+Set the required key in `.env`:
 
 ```dotenv
 GROQ_API_KEY=your_groq_api_key
 ```
 
-3. Install dependencies and run the sample:
+### Run the CLI
 
 ```bash
 uv sync
 uv run python -m src.index "I was charged twice for order 1042"
 ```
 
-To start the HTTP API:
+The CLI asks for confirmation if the workflow reaches a refund approval step.
+
+### Run the API
 
 ```bash
 uv run uvicorn src.server:app --reload --port 8000
 ```
 
 - API: http://localhost:8000
-- Interactive documentation: http://localhost:8000/docs
+- Swagger UI: http://localhost:8000/docs
 - Health check: http://localhost:8000/health
 
-## Configuration
+## API
 
-| Variable | Required | Default | Description |
-|---|---:|---:|---|
-| `GROQ_API_KEY` | Yes | — | Groq API key for routing and agent models |
-| `API_KEY` | No | — | Bearer key for `/v1` routes |
-| `PORT` | No | `8000` | Default port used by the server module |
-| `RECURSION_LIMIT` | No | `50` | Maximum LangGraph recursion depth |
-| `DURABILITY` | No | `async` | Checkpoint durability: `exit`, `async`, or `sync` |
-| `CORS_ORIGIN` | No | `*` | Comma-separated allowed CORS origins |
-| `THREAD_ID` | No | `support` | Thread ID for CLI and time-travel commands |
-
-When `API_KEY` is set, protected requests must include:
-
-```text
-Authorization: Bearer <API_KEY>
-```
-
-## HTTP API
-
-### Invoke a workflow
+### Invoke
 
 ```bash
 curl -X POST http://localhost:8000/v1/invoke \
   -H "Content-Type: application/json" \
-  -d '{"message":"I was charged twice for order 1042","thread_id":"demo"}'
+  -d '{
+    "message": "I was charged twice for order 1042",
+    "thread_id": "demo"
+  }'
 ```
 
-Example response:
+When approval is required, the response includes an interrupt:
 
 ```json
 {
   "thread_id": "demo",
-  "output": "I can help with that order.",
+  "output": "",
   "structured": {
     "refund_amount": 49.0,
     "summary": "Duplicate charge reported for order 1042"
@@ -134,9 +147,9 @@ Example response:
 }
 ```
 
-The `interrupt` field appears when the workflow is waiting for human approval.
+### Resume
 
-### Resume after approval
+Approve:
 
 ```bash
 curl -X POST http://localhost:8000/v1/resume \
@@ -144,75 +157,110 @@ curl -X POST http://localhost:8000/v1/resume \
   -d '{"thread_id":"demo","resume":"yes"}'
 ```
 
-Use `"no"` to reject the refund.
+Reject:
 
-### Stream output
+```bash
+curl -X POST http://localhost:8000/v1/resume \
+  -H "Content-Type: application/json" \
+  -d '{"thread_id":"demo","resume":"no"}'
+```
+
+### Stream
 
 ```bash
 curl -N -X POST http://localhost:8000/v1/stream \
   -H "Content-Type: application/json" \
-  -d '{"message":"How do I reset my account password?","thread_id":"demo"}'
+  -d '{
+    "message": "How do I reset my account password?",
+    "thread_id": "demo"
+  }'
 ```
 
-The stream emits events such as `token`, `reasoning`, `tool_call_delta`, `tool_start`, `tool_end`, `usage`, `structured`, `interrupt`, and `done`.
+The stream emits `token`, `reasoning`, `tool_call_delta`, `tool_start`, `tool_end`, `usage`, `structured`, `interrupt`, and `done` events.
 
-| Route | Purpose |
-|---|---|
-| `GET /health` | Liveness probe |
-| `POST /v1/invoke` | Run the workflow and return the final result |
-| `POST /v1/stream` | Stream workflow events over Server-Sent Events |
-| `POST /v1/events` | Stream raw LangGraph modes and sub-agent events |
-| `GET /v1/threads/{thread_id}` | Read conversation history and pending steps |
-| `POST /v1/resume` | Resume an interrupted approval |
+| Route | Method | Description |
+|---|---|---|
+| `/health` | `GET` | Liveness probe |
+| `/v1/invoke` | `POST` | Run the workflow to completion or an interrupt |
+| `/v1/stream` | `POST` | Stream workflow events with Server-Sent Events |
+| `/v1/events` | `POST` | Stream raw LangGraph state, messages, tools, tasks, and checkpoints |
+| `/v1/threads/{thread_id}` | `GET` | Read thread history and pending steps |
+| `/v1/resume` | `POST` | Resume a paused workflow |
 
-## Project layout
+## Configuration
+
+| Variable | Required | Default | Description |
+|---|---:|---:|---|
+| `GROQ_API_KEY` | Yes | — | Groq API key for routing and specialist models |
+| `API_KEY` | No | — | Bearer key required for `/v1` routes |
+| `PORT` | No | `8000` | Default server port |
+| `RECURSION_LIMIT` | No | `50` | Maximum graph recursion depth |
+| `DURABILITY` | No | `async` | Checkpoint durability: `exit`, `async`, or `sync` |
+| `CORS_ORIGIN` | No | `*` | Comma-separated CORS origins |
+| `THREAD_ID` | No | `support` | Default CLI and time-travel thread |
+
+To protect the API:
+
+```dotenv
+API_KEY=replace_with_a_long_random_token
+```
+
+Protected requests must include:
+
+```text
+Authorization: Bearer <API_KEY>
+```
+
+## Project Structure
 
 ```text
 src/
-  graph.py          LangGraph state, nodes, and routing
-  agents.py         Billing and technical specialist agents
-  models.py         Groq model initialization
-  tools.py          Billing and research tools
-  memory.py         In-process checkpointer configuration
-  helpers.py        Shared text, HTTP, matching, and utility functions
-  guardrails.py     Guardrail implementations and middleware
-  server.py         FastAPI application
-  index.py          Command-line entry point
-  visualize.py      Prints the compiled graph as Mermaid
-  time_travel.py    List, replay, and fork checkpoints
+├── agents.py       Billing and technical specialist agents
+├── graph.py        LangGraph state, nodes, and routing
+├── guardrails.py   Input, output, PII, and policy guardrails
+├── helpers.py      Shared utilities
+├── index.py        Command-line entry point
+├── memory.py       In-process conversation checkpointer
+├── models.py       Groq model configuration
+├── server.py       FastAPI application
+├── time_travel.py  Checkpoint replay and fork tooling
+├── tools.py        Billing and research tools
+└── visualize.py    Mermaid graph generator
 tests/
-  test_graph.py     Structural test plus an opt-in end-to-end test
+└── test_graph.py   Graph structure and optional end-to-end tests
 ```
 
 ## Development
 
-### Test
+### Run tests
 
 ```bash
 uv run pytest
 ```
 
-The default test suite does not require API credentials. To run the sample against Groq:
+The default suite validates graph structure without making model calls.
+
+For an end-to-end Groq test:
 
 ```bash
 RUN_E2E=1 uv run pytest
 ```
 
-On Windows PowerShell:
+Windows PowerShell:
 
 ```powershell
 $env:RUN_E2E="1"; uv run pytest
 ```
 
-### Visualize
+### Visualize the graph
 
 ```bash
 uv run python -m src.visualize
 ```
 
-Paste the generated Mermaid output into [Mermaid Live](https://mermaid.live), or open [GRAPH.md](GRAPH.md) for the project diagram.
+The compiled graph can also be viewed in [GRAPH.md](GRAPH.md) or pasted into [Mermaid Live](https://mermaid.live).
 
-### Inspect and replay checkpoints
+### Inspect checkpoints
 
 ```bash
 uv run python -m src.time_travel
@@ -220,24 +268,36 @@ uv run python -m src.time_travel <checkpoint_id>
 uv run python -m src.time_travel <checkpoint_id> "replacement message"
 ```
 
-The final command creates a fork by replacing the state message and replaying from the selected checkpoint.
+The last command forks the selected checkpoint with a replacement message.
 
 ### LangGraph Studio
-
-The project can use LangGraph CLI for local graph inspection:
 
 ```bash
 uv add --dev "langgraph-cli[inmem]"
 uv run langgraph dev
 ```
 
-Studio lets you chat with the graph, inspect state at every step, and rewind or fork checkpoints. `langgraph.json` points LangGraph tooling to `src/graph.py:graph`.
+Studio provides live graph inspection, thread state, checkpoint history, rewind, and fork controls. The [langgraph.json](langgraph.json) file maps Studio to `src/graph.py:graph`.
 
 ## Docker
+
+Build and run:
 
 ```bash
 docker build -t secure-support-desk .
 docker run --env-file .env -p 8000:8000 secure-support-desk
 ```
 
-The image installs dependencies with `uv sync --no-dev` and serves `src.server:app`.
+The container uses `uv sync --no-dev` and starts `src.server:app`.
+
+## Production Notes
+
+The included checkpointer is in-memory and is suitable for development and demonstrations. A production deployment should replace it with a persistent LangGraph checkpointer such as PostgreSQL, manage secrets with a secret manager, restrict CORS origins, add rate limiting and request observability, and define an audited approval process.
+
+## Contributing
+
+Contributions are welcome. Please open an issue to discuss larger changes, then submit a pull request with focused tests and documentation updates.
+
+## License
+
+Licensed under the [MIT License](LICENSE). Copyright (c) 2026 Rahees Ahmed.
